@@ -227,6 +227,7 @@ nav button{font-size:15px}
 <div id="daylist" aria-live="polite"></div></section>
 <section class="panel" data-p="graph"><h2>支出の内訳</h2><div id="cats"></div></section>
 <section class="panel" data-p="graph"><h2>支払方法別の支出</h2><div id="pays"></div></section>
+<section class="panel" data-p="graph"><h2>振替の内訳</h2><div id="moves"></div></section>
 <section class="panel" data-p="list"><h2 id="listTitle">明細</h2><ul id="list"></ul>
 <button type="button" id="more" hidden style="width:100%;margin-top:10px"></button></section>
 </div>
@@ -264,7 +265,7 @@ nav button{font-size:15px}
 <label>初回の日付<input id="rstart" type="date"></label>
 <label>終了日（任意）<input id="rend" type="date"></label>
 <label>メモ（任意）<input id="rmemo" maxlength="60" autocomplete="off"></label>
-<small class="empty">日付が来た分を、ログインしたときにこの家計簿へ登録します。初回が過去の場合は、今日までの分もまとめて登録します。</small>
+<small class="empty">その月に入ったら、月末までの分をこの家計簿へ登録します（まだ来ていない日付の分も、その月の一覧に入ります）。初回が過去の場合は、今月の分までまとめて登録します。</small>
 <div id="rerr" class="out" role="alert"></div>
 <button id="rsubmit" disabled>繰り返しを登録</button>
 <button type="button" id="rcancel" hidden>編集をやめる</button>
@@ -443,7 +444,7 @@ async function sync(){
 /* 繰り返し：日付が来た分を登録する */
 function runRules(){
   if(!me)return;
-  const today=iso(new Date()),shared=clone(settings().rules),own=clone(myCfg().rules),add={};
+  const today=ym(new Date())+"-31",shared=clone(settings().rules),own=clone(myCfg().rules),add={};
   const generate=(r,led)=>{
     const step=r.freq==="year"?12:1,len=r.freq==="year"?4:7,day=Number(r.start.slice(8));let made=false;
     for(let i=0;i<600;i++){
@@ -483,9 +484,10 @@ function render(){
   const list=[...(sp?ledgerEntries(view):view==="me"?[...viewMonth(cur),...gives(cur)]:viewMonth(cur))].sort((a,b)=>b.date.localeCompare(a.date));
   const ti=total(list,"in"),to=total(list,"out"),mv=total(list,"move"),gv=total(list,"give"),bal=sp?mv+ti-to:view==="me"?ti-to-gv:ti+gv-to-mv;
   $("lin").textContent=sp?"入金":"収入";$("lbal").textContent=sp?"残高":"残り";
-  $("tin").textContent=yen(sp?ti+mv:ti);$("tout").textContent=yen(to);
+  // 振替は、受け取った側の収入、出した側の支出に含める
+  $("tin").textContent=yen(sp?ti+mv:view==="me"?ti:ti+gv);$("tout").textContent=yen(sp?to:view==="me"?to+gv:to+mv);
   $("tbal").textContent=yen(bal);$("tbal").className=bal<0?"out":"";
-  $("movenote").textContent=sp?"全期間の合計です。振替 "+yen(mv)+"、収入 "+yen(ti):view==="me"?"この家計簿は"+WHO[me]+"だけが見られます。"+(gv?"残りは、通常への振替 "+yen(gv)+" を引いた金額です。":""):[gv?"個人からの振替 +"+yen(gv):"",mv?"特別家計簿への振替 −"+yen(mv):""].filter(Boolean).map((t,i)=>(i?"、":"残りに含む振替：")+t).join("");
+  $("movenote").textContent=sp?"全期間の合計です。"+(mv?"入金には、通常からの振替 "+yen(mv)+" を含みます。":""):view==="me"?"この家計簿は"+WHO[me]+"だけが見られます。"+(gv?"支出には、通常への振替 "+yen(gv)+" を含みます。":""):[gv?"収入に含む振替（個人から）："+yen(gv):"",mv?"支出に含む振替（特別家計簿へ）："+yen(mv):""].filter(Boolean).join("　");
   $("listTitle").textContent=sp?ledgerName(view)+"の明細（全期間）":"明細";
 
   const limits=limitsOf(view);
@@ -505,6 +507,20 @@ function render(){
     const box=el("div",null,"cat"),tr=el("div",null,"track"),bar=el("i");
     bar.style.width=a/Math.max(...byPay.values())*100+"%";tr.append(bar);box.append(row,tr);return box}));
   if(!byPay.size)$("pays").append(el("div","支出はまだありません。","empty"));
+
+  // 振替の内訳：入った振替と出した振替を、相手ごとに集計する
+  const byMv=new Map();
+  for(const e of list){if(e.kind!=="move"&&e.kind!=="give")continue;
+    const inc=e.kind==="give"?view!=="me":sp;
+    const name=e.kind==="give"?(view==="me"?"通常へ":WHO[e.from]+"の個人から"):(sp?"通常から":ledgerName(e.to));
+    const key=(inc?"+":"−")+name;byMv.set(key,(byMv.get(key)||0)+e.amount)}
+  const mvMax=Math.max(1,...byMv.values());
+  $("moves").replaceChildren(...[...byMv].sort((a,b)=>b[1]-a[1]).map(([k,a])=>{
+    const inc=k[0]==="+",row=el("div",null,"row");
+    row.append(el("span",k.slice(1)+(inc?"（入）":"（出）")),el("span",(inc?"+":"−")+yen(a),"num "+(inc?"in":"out")));
+    const box=el("div",null,"cat"),tr=el("div",null,"track"),bar=el("i");
+    bar.style.width=a/mvMax*100+"%";bar.style.background=inc?"var(--in)":"var(--out)";tr.append(bar);box.append(row,tr);return box}));
+  if(!byMv.size)$("moves").append(el("div","振替はまだありません。","empty"));
 
   $("more").hidden=list.length<=3;$("more").textContent=expanded?"閉じる":"残り"+(list.length-3)+"件を表示";$("more").setAttribute("aria-expanded",expanded);
   $("list").replaceChildren(...(expanded?list:list.slice(0,3)).map(e=>{
@@ -535,11 +551,11 @@ function calendar(list,sp){
   const[y,m]=cur.split("-").map(Number),today=iso(new Date());
   if(!day.startsWith(cur))day=today.startsWith(cur)?today:cur+"-01";
   $("cmonth").textContent=y+"年"+m+"月";
-  const income=l=>total(l,"in")+(sp?total(l,"move"):0);
+  const income=l=>total(l,"in")+(sp?total(l,"move"):view==="me"?0:total(l,"give")),outgo=l=>total(l,"out")+(sp?0:view==="me"?total(l,"give"):total(l,"move"));
   const cells=[..."日月火水木金土"].map(w=>el("b",w));
   for(let i=new Date(y,m-1,1).getDay();i>0;i--)cells.push(el("i"));
   for(let d=1;d<=new Date(y,m,0).getDate();d++){
-    const date=cur+"-"+pad(d),l=list.filter(e=>e.date===date),i=income(l),o=total(l,"out");
+    const date=cur+"-"+pad(d),l=list.filter(e=>e.date===date),i=income(l),o=outgo(l);
     const b=btn("",()=>{day=date;render()});
     b.append(el("span",String(d)));
     if(l.length){const dots=el("div",null,"dots");if(o)dots.append(el("i",null,"out"));if(i)dots.append(el("i",null,"in"));if(!i&&!o)dots.append(el("i",null,"mv"));b.append(dots)}
@@ -549,7 +565,7 @@ function calendar(list,sp){
     cells.push(b);
   }
   $("cal").replaceChildren(...cells);
-  const l=list.filter(e=>e.date===day),i=income(l),o=total(l,"out");
+  const l=list.filter(e=>e.date===day),i=income(l),o=outgo(l);
   const sum=el("div");sum.append(el("span",(sp?"入金 ":"収入 ")+yen(i),"in num"),"　",el("span","支出 "+yen(o),"out num"));
   $("daylist").replaceChildren(el("h3",m+"月"+Number(day.slice(8))+"日の収支"),sum,...l.map(e=>{
     const give=e.kind==="give",plus=e.kind==="in"||(sp&&e.kind==="move")||(give&&view!=="me");
@@ -988,7 +1004,7 @@ addEventListener("keydown",ev=>{if(/^[0-9]$/.test(ev.key))press(ev.key);else if(
 function logout(){
   if(token){const t=token;queue.then(()=>call({action:"logout",token:t})).catch(()=>{})}
   token=null;ready=false;docs={};versions={};me=dek=null;mine={};picked=null;view="";armed=null;bdirty=false;seen="";endEdit();endRule();
-  day="";tkind="todo";tarmed=null;endTask();closeIng();for(const id of["tlist","list","cats","cal","daylist","cmonth","tabs","ledmgr","catmgr","paymgr","pays","pay","rpay","rules","binputs"])$(id).replaceChildren();
+  day="";tkind="todo";tarmed=null;endTask();closeIng();for(const id of["tlist","list","cats","moves","cal","daylist","cmonth","tabs","ledmgr","catmgr","paymgr","pays","pay","rpay","rules","binputs"])$(id).replaceChildren();
   for(const id of["done","xnote","smsg","pmsg","who","tin","tout","tbal","movenote","listTitle"])$(id).textContent="";
   $("pform").reset();for(const d of document.querySelectorAll("details"))d.open=false;
   $("app").hidden=true;$("app").style.display="none";$("login").hidden=false;show("");pin=firstPin="";oldLogin=null;locked=false;$("lerr").textContent=$("oldpw").value="";
