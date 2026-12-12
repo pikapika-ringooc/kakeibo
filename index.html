@@ -171,6 +171,7 @@ nav button{font-size:15px}
 #tabbar button{font-size:12px;padding:6px 0;gap:2px}#tabbar svg{width:24px;height:24px}
 #app{padding-bottom:84px}
 .legend{display:flex;gap:14px;font-size:13px;color:var(--sub);margin-top:8px;justify-content:center}.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--in)}.legend i.out{background:var(--out)}
+#status{position:sticky;top:0;z-index:50}
 </style>
 </head>
 <body>
@@ -386,7 +387,7 @@ function send(make){
     if(res.expired){logout();notice("ログインの有効期限が切れました。もう一度ログインしてください。");return false}
     if(res.conflict){notice("相手が先に設定を変えました。最新の内容にしたので、もう一度操作してください。");return false}
     return res;
-  }).then(res=>res,()=>{notice("保存できませんでした。通信状態を確認して「最新にする」を押してください。");return false})
+  }).then(res=>res,e=>{notice("保存できませんでした。（"+((e&&e.message)||e)+"）通信状態を確認して「最新にする」を押してください。");return false})
     .then(res=>{busy--;if(!busy&&me)setTimeout(sync,0);return res});
   queue=p;return p;
 }
