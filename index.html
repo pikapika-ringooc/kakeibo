@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="家計簿">
 <title>わが家の家計簿</title>
@@ -125,7 +125,7 @@ li.task.done .what{text-decoration:line-through;color:var(--sub)}li.task small.l
 :root[data-color="blue"]{--accent:#8fb2ff;--btn1:#3b72f0;--btn2:#3b72f0;--on:#fff}
 :root[data-color="green"]{--accent:#6ee7a1;--btn1:#3ecf7a;--btn2:#3ecf7a;--on:#04200f}
 }
-body{background:var(--bg);min-height:100vh}
+body{background:var(--bg);min-height:100vh;padding-top:max(10px,env(safe-area-inset-top))!important}
 .panel{border:0;outline:0;border-radius:22px}
 .sum div,li,button{border:0}
 input,select,textarea{border:1px solid var(--line);background:var(--soft)}
