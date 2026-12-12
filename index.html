@@ -735,7 +735,7 @@ $("rform").onsubmit=ev=>{
 };
 
 /* カテゴリと特別家計簿の管理 */
-const say=t=>$("smsg").textContent=t;
+const say=t=>{$("smsg").textContent=t;if(t)$("smsg").scrollIntoView({block:"center"})};
 function badName(name,others){return !name?"名前を入力してください。":name.startsWith("__")||["振替","constructor","prototype"].includes(name)?"その名前は使えません。":others.includes(name)?"同じ名前がすでにあります。":""}
 function renameCategory(led,k,from,to){
   editLedger(led,c=>{c.cats[k]=c.cats[k].map(n=>n===from?to:n);for(const r of c.rules)if(r.kind===k&&r.category===from)r.category=to});
@@ -753,7 +753,7 @@ function renamePay(from,to){
 }
 function itemRow(name,onRename,onDelete){
   const row=el("div",null,"item"),inp=el("input");inp.value=name;inp.maxLength=20;inp.setAttribute("aria-label",name+"の名前");
-  row.append(inp,btn("名前を変更",()=>{const v=inp.value.trim();if(v!==name)onRename(v)}),confirmBtn("削除",onDelete));return row;
+  row.append(inp,btn("名前を変更",()=>{const v=inp.value.trim();if(v===name)say("名前が変わっていません。入力欄の文字を書き換えてから押してください。");else onRename(v)}),confirmBtn("削除",onDelete));return row;
 }
 function addRow(placeholder,onAdd){
   const row=el("div",null,"item"),inp=el("input");inp.placeholder=placeholder;inp.maxLength=20;inp.setAttribute("aria-label",placeholder);
