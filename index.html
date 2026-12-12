@@ -808,6 +808,8 @@ $("bform").onsubmit=ev=>{ev.preventDefault();if(!ready)return;const limits={};
 
 /* 設定が変わったときの再表示（入力中の欄は書き換えない） */
 let seen="";
+// 管理欄のボタンを押したら、入力欄のカーソルを外す（外さないと、押した結果が他の欄に反映されない）
+document.addEventListener("click",ev=>{if(ev.target.closest&&ev.target.closest(".mgr button")&&document.activeElement?.matches(".mgr input"))document.activeElement.blur()},true);
 function refresh(){
   const now=JSON.stringify([me,view,settings(),myCfg(),docs.budget]);
   if(now!==seen&&!(document.activeElement?.matches(".mgr input"))){
