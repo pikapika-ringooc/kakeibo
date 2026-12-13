@@ -377,7 +377,8 @@ const ledgerName=id=>id==="me"?WHO[me]+"の個人":id?(shown().find(l=>l.id===id
 const ledgerEntries=id=>[...entries("s-"+id),...allNormal().filter(e=>e.kind==="move"&&e.to===id)];
 // 個人→通常の振替は、通常家計簿に1件だけ保存する
 const gives=m=>(m?monthEntries(m):allNormal()).filter(e=>e.kind==="give"&&e.from===me);
-const payOpts=(sel,value)=>{const list=["",...paysOf(view)];if(value&&!list.includes(value))list.push(value);opts(sel,list.map(p=>[p,p||"未設定"]),value??paysOf(view)[0])};
+const payOpts=(sel,value)=>{// 「未設定」は、支払方法のない古い記録を直すときだけ出す
+  const list=[...(value===""?[""]:[]),...paysOf(view)];if(value&&!list.includes(value))list.push(value);opts(sel,list.map(p=>[p,p||"未設定"]),value??paysOf(view)[0])};
 const total=(l,k)=>l.filter(e=>e.kind===k).reduce((s,e)=>s+e.amount,0);
 const docOf=(e,led)=>isSp(led)?"s-"+led:(led?"me-":"m-")+e.date.slice(0,7);
 const parseAmount=v=>{const raw=v.normalize("NFKC").replace(/[,\s¥円]/g,""),n=Number(raw);return /^\d+$/.test(raw)&&n>=1&&n<=999999999?n:null};
