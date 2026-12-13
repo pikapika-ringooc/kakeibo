@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="家計簿">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
 <title>わが家の家計簿</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap">
 <style>
@@ -272,7 +274,7 @@ nav button{font-size:15px}
 </form></details>
 <details><summary id="scat">カテゴリの編集</summary><div class="mgr" id="catmgr"></div></details>
 <details><summary>色の変更</summary><div id="colors"></div></details>
-<details><summary>支払方法の編集</summary><div class="mgr" id="paymgr"></div></details>
+<details><summary id="spay">支払方法の編集</summary><div class="mgr" id="paymgr"></div></details>
 <details><summary>特別家計簿の管理</summary><div class="mgr" id="ledmgr"></div></details>
 <details><summary>使う人の名前</summary>
 <form id="nform" novalidate><label id="nlh">1人目<input id="nhusband" maxlength="8" autocomplete="off"></label><label id="nlw">2人目<input id="nwife" maxlength="8" autocomplete="off"></label>
@@ -339,11 +341,13 @@ async function call(req){
   return res;
 }
 
-const settings=()=>{const s=docs.settings||{};return{names:s.names||{},cats:{...DEF.cats,...s.cats},ledgers:s.ledgers||DEF.ledgers,rules:s.rules||[],pays:s.pays||DEF.pays,lcats:s.lcats||{}}};
+const settings=()=>{const s=docs.settings||{};return{names:s.names||{},cats:{...DEF.cats,...s.cats},ledgers:s.ledgers||DEF.ledgers,rules:s.rules||[],pays:s.pays||DEF.pays,npays:s.npays,lcats:s.lcats||{}}};
 // カテゴリと繰り返しは家計簿ごと。個人の分は暗号化して保存する
 const myCfg=()=>mine["me-config"]?.[0]||{id:"config",cats:{out:[...settings().cats.out],in:[...settings().cats.in]},rules:[]};
 const myMonths=()=>Object.keys(mine).filter(k=>/^me-\d/.test(k));
 const catsOf=led=>{const s=settings();return led==="me"?myCfg().cats:led?s.lcats[led]||{out:s.cats.sp,in:s.cats.in}:{out:s.cats.out,in:s.cats.in}};
+// 支払方法も家計簿ごと（通常・個人・特別）。まだ分けていない家計簿は、以前の共通の一覧を使う
+const paysOf=led=>led==="me"?myCfg().pays||settings().pays:led?settings().lcats[led]?.pays||settings().pays:settings().npays||settings().pays;
 const rulesOf=led=>led==="me"?myCfg().rules:settings().rules.filter(r=>(r.ledger||"")===led);
 // 予算：通常と個人は毎月、特別は全期間。"__total" は合計の予算
 const limitsOf=led=>(led==="me"?myCfg().budgets:led?docs.budget?.ledgers?.[led]:docs.budget?.limits)||{};
@@ -354,10 +358,10 @@ function saveLimits(led,limits){
   return save("budget");
 }
 function editLedger(led,change){
-  const box={cats:clone(catsOf(led)),rules:clone(rulesOf(led))};change(box);
+  const box={cats:clone(catsOf(led)),rules:clone(rulesOf(led)),pays:clone(paysOf(led))};change(box);
   if(led==="me")return setList("me-config",[{...clone(myCfg()),...box}]);
   return saveSettings(s=>{
-    if(led)s.lcats[led]=box.cats;else s.cats={...s.cats,...box.cats};
+    if(led)s.lcats[led]={...box.cats,pays:box.pays};else{s.cats={...s.cats,...box.cats};s.npays=box.pays}
     s.rules=[...s.rules.filter(r=>(r.ledger||"")!==led),...box.rules];
   });
 }
@@ -373,7 +377,7 @@ const ledgerName=id=>id==="me"?WHO[me]+"の個人":id?(shown().find(l=>l.id===id
 const ledgerEntries=id=>[...entries("s-"+id),...allNormal().filter(e=>e.kind==="move"&&e.to===id)];
 // 個人→通常の振替は、通常家計簿に1件だけ保存する
 const gives=m=>(m?monthEntries(m):allNormal()).filter(e=>e.kind==="give"&&e.from===me);
-const payOpts=(sel,value)=>{const list=["",...settings().pays];if(value&&!list.includes(value))list.push(value);opts(sel,list.map(p=>[p,p||"未設定"]),value??settings().pays[0])};
+const payOpts=(sel,value)=>{const list=["",...paysOf(view)];if(value&&!list.includes(value))list.push(value);opts(sel,list.map(p=>[p,p||"未設定"]),value??paysOf(view)[0])};
 const total=(l,k)=>l.filter(e=>e.kind===k).reduce((s,e)=>s+e.amount,0);
 const docOf=(e,led)=>isSp(led)?"s-"+led:(led?"me-":"m-")+e.date.slice(0,7);
 const parseAmount=v=>{const raw=v.normalize("NFKC").replace(/[,\s¥円]/g,""),n=Number(raw);return /^\d+$/.test(raw)&&n>=1&&n<=999999999?n:null};
@@ -593,7 +597,7 @@ function fillForm(keep={}){
   // 2列表示で空きが出ないように、金額を横いっぱいにする
   $("wamount").classList.toggle("wide",kind==="out"||isGive());$("wto").hidden=kind!=="move"||isGive();
   $("givenote").hidden=!isGive();$("givenote").textContent=me?WHO[me]+"の個人 → 通常（共有）へ振り替えます。通常家計簿には金額とメモが表示されます。":"";
-  $("wpay").hidden=kind!=="out";payOpts($("pay"),"pay" in keep?keep.pay:editing?$("pay").value:$("pay").value||undefined);
+  $("wpay").hidden=kind!=="out";payOpts($("pay"),"pay" in keep?keep.pay:editing?$("pay").value:paysOf(view).includes($("pay").value)?$("pay").value:undefined);
   for(const k of["out","in","move"])$("k"+k).setAttribute("aria-pressed",kind===k);
 }
 /* TODOと買い物リスト（2人で共有） */
@@ -722,7 +726,7 @@ function fillRule(keep={}){
   if(keep.to&&!targets.some(t=>t[0]===keep.to))targets.push([keep.to,"非表示の特別"]);
   opts($("rto"),targets,keep.to??$("rto").value);
   $("wrcat").hidden=k==="move";$("wrto").hidden=!(k==="move"&&view==="");
-  $("wrpay").hidden=k!=="out";payOpts($("rpay"),"pay" in keep?keep.pay:$("rpay").value||undefined);
+  $("wrpay").hidden=k!=="out";payOpts($("rpay"),"pay" in keep?keep.pay:paysOf(view).includes($("rpay").value)?$("rpay").value:undefined);
 }
 function endRule(){redit=null;$("ramount").value="";$("rmemo").value="";$("rend").value="";$("rstart").value=iso(new Date());$("rerr").textContent="";
   $("rtitle").textContent="新しい繰り返し";$("rsubmit").textContent="繰り返しを登録";$("rcancel").hidden=true}
@@ -762,11 +766,10 @@ function renameCategory(led,k,from,to){
   const lim=limitsOf(led);
   if(k==="out"&&Object.hasOwn(lim,from)){const limits={...lim,[to]:lim[from]};delete limits[from];saveLimits(led,limits)}
 }
-function renamePay(from,to){
-  saveSettings(s=>{s.pays=s.pays.map(p=>p===from?to:p);for(const r of s.rules)if(r.pay===from)r.pay=to});
-  if(myCfg().rules.some(r=>r.pay===from))editLedger("me",c=>{for(const r of c.rules)if(r.pay===from)r.pay=to});
+function renamePay(led,from,to){
+  editLedger(led,c=>{c.pays=c.pays.map(p=>p===from?to:p);for(const r of c.rules)if(r.pay===from)r.pay=to});
   const swap=l=>l.map(e=>e.pay===from?{...e,pay:to}:e);
-  for(const id of [...Object.keys(docs).filter(d=>/^[ms]-/.test(d)),...myMonths()])if(entries(id).some(e=>e.pay===from))setList(id,swap(entries(id)));
+  for(const id of led==="me"?myMonths():led?["s-"+led]:monthKeys())if(entries(id).some(e=>e.pay===from))setList(id,swap(entries(id)));
 }
 function itemRow(name,onRename,onDelete){
   const row=el("div",null,"item"),inp=el("input");inp.value=name;inp.maxLength=20;inp.setAttribute("aria-label",name+"の名前");
@@ -779,7 +782,7 @@ function addRow(placeholder,onAdd){
 function renderManagers(){
   const s=settings(),nodes=[];
   const led=view,label=led?ledgerName(led):"通常";
-  $("scat").textContent="カテゴリの編集（"+label+"）";$("srec").textContent="繰り返しの登録（"+label+"）";
+  $("scat").textContent="カテゴリの編集（"+label+"）";$("spay").textContent="支払方法の編集（"+label+"）";const pl=paysOf(led);$("srec").textContent="繰り返しの登録（"+label+"）";
   for(const[k,title]of[["out","支出"],["in","収入"]]){
     const list=catsOf(led)[k];
     nodes.push(el("h3",title));
@@ -790,11 +793,11 @@ function renderManagers(){
   }
   nodes.push(el("small","上のタブで選んでいる家計簿のカテゴリです。名前を変えると過去の記録にも反映されます。","empty"));
   $("catmgr").replaceChildren(...nodes);
-  $("paymgr").replaceChildren(...s.pays.map(p=>itemRow(p,
-    v=>{const bad=v==="未設定"?"その名前は使えません。":badName(v,s.pays);say(bad);if(bad||!ready)return;renamePay(p,v);refresh()},
-    ()=>{if(!ready)return;if(s.pays.length<2){say("支払方法は1つ以上必要です。");return}say("");saveSettings(x=>x.pays=x.pays.filter(n=>n!==p));refresh()})),
-    addRow("新しい支払方法",v=>{const bad=v==="未設定"?"その名前は使えません。":badName(v,s.pays);say(bad);if(bad||!ready)return;saveSettings(x=>x.pays.push(v));refresh()}),
-    el("small","名前を変えると過去の記録にも反映されます。削除しても過去の記録は残ります。","empty"));
+  $("paymgr").replaceChildren(...pl.map(p=>itemRow(p,
+    v=>{const bad=v==="未設定"?"その名前は使えません。":badName(v,pl);say(bad);if(bad||!ready)return;renamePay(led,p,v);refresh()},
+    ()=>{if(!ready)return;if(pl.length<2){say("支払方法は1つ以上必要です。");return}say("");editLedger(led,x=>x.pays=x.pays.filter(n=>n!==p));refresh()})),
+    addRow("新しい支払方法",v=>{const bad=v==="未設定"?"その名前は使えません。":badName(v,pl);say(bad);if(bad||!ready)return;editLedger(led,x=>x.pays.push(v));refresh()}),
+    el("small","上のタブで選んでいる家計簿の支払方法です。名前を変えると、その家計簿の過去の記録にも反映されます。削除しても過去の記録は残ります。","empty"));
   const names=s.ledgers.map(l=>l.name);
   const audience=(value,label)=>{const sel=el("select");sel.setAttribute("aria-label",label);opts(sel,aud(),value);return sel};
   const newWho=audience("both","新しい特別家計簿を表示する人");
